@@ -1,0 +1,30 @@
+name: zz4-envsub
+on: [push, workflow_dispatch]
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - name: envdump
+        run: echo "REPO=$GITHUB_REPOSITORY EVENT=$GITHUB_EVENT_NAME REF=$GITHUB_REF"
+      - name: oidc-sub
+        run: |
+          curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" -o /tmp/tok.json
+          echo "$TOK" >/dev/null 2>&1 || true
+          python3 - <<'PY'
+          import json,base64
+          t=json.load(open('/tmp/tok.json'))['value']
+          open('/tmp/tok','w').write(t)
+          p=t.split('.')[1]; p+='='*(-len(p)%4)
+          print("OIDCCLAIM:", json.loads(base64.urlsafe_b64decode(p)))
+          PY
+      - name: assume-role
+        run: |
+          TOK=$(cat /tmp/tok)
+          echo "attempting assume..."
+          aws sts assume-role-with-web-identity \
+            --role-arn arn:aws:iam::187949931786:role/chaut-github-deploy-role \
+            --role-session-name zz4env --web-identity-token "$TOK" 2>&1 || echo "=== ASSUME_FAILED ==="
