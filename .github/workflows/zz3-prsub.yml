@@ -1,0 +1,22 @@
+name: zz3-prsub
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  sub:
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - name: decode
+        run: |
+          curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" -o tok.json || true
+          python3 - <<'PY'
+          import json,base64
+          try:
+            t=json.load(open('tok.json'))['value']; p=t.split('.')[1]; p+='='*(-len(p)%4)
+            d=json.loads(base64.urlsafe_b64decode(p)); print("SUB:", d.get('sub')); print("REPO:", d.get('repository'), "ENV:", d.get('environment'))
+          except Exception as e: print('decode-err', e)
+          PY
